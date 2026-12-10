@@ -1,1 +1,103 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title></title><style>html,body{margin:0;height:100%;background:#fff}</style></head><body></body></html>
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Chichi Companion — Welcome to the Cosmos</title>
+  <meta name="description" content="Chichi Companion — Không gian vũ trụ huyền bí của riêng bạn.">
+  <meta name="theme-color" content="#030516">
+  <meta property="og:title" content="Chichi Companion">
+  <meta property="og:description" content="Welcome to the cosmos.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2304061a'/%3E%3Cpath d='M8 36c8-14 24-16 34-8 4 3 8 3 14-3-1 8-4 13-10 15 4 2 6 6 6 10-6-3-10-4-14-2-12 6-26 2-30-12z' fill='none' stroke='%237fe9ff' stroke-width='2.6' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400&family=Plus+Jakarta+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <script>document.documentElement.classList.add('js');</script>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- Nền vũ trụ: tinh vân chuyển động bằng GPU -->
+  <div class="space" id="space" aria-hidden="true">
+    <div class="neb neb-1"></div>
+    <div class="neb neb-2"></div>
+    <div class="neb neb-3"></div>
+    <div class="neb neb-4"></div>
+    <div class="band"></div>
+  </div>
+
+  <!-- Canvas 2D: sao đa tầng, bụi vũ trụ, sao băng và cá voi râu trắng chỉ đường viền -->
+  <canvas id="scene" aria-hidden="true"></canvas>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <!-- Intro mở đầu -->
+  <div class="intro" id="intro" aria-hidden="true">
+    <p class="intro-eyebrow">chichicompanion.com</p>
+    <h2 class="intro-title">CHICHI COMPANION</h2>
+    <p class="intro-sub">Hành trình giữa không gian vô tận</p>
+  </div>
+  <button class="corner-btn skip" id="skip" type="button">Bỏ qua <span aria-hidden="true">›</span></button>
+  <button class="corner-btn replay" id="replay" type="button" title="Xem lại hoạt ảnh mở đầu">
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>
+    </svg>
+    <span>Intro</span>
+  </button>
+
+  <!-- Form đăng nhập trung tâm -->
+  <main class="stage">
+    <section class="card" id="card" aria-labelledby="title">
+      <header class="card-head">
+        <div class="crest" aria-hidden="true">
+          <svg viewBox="0 0 72 30" width="54" height="22" fill="none">
+            <path d="M5 17C14 7 31 5 45 12C50 14.5 55 15 62 9C60 15 57 18.5 53 19.5C58 21.5 62 24.5 65 27C57 25 51 23 45 21.5C32 25.5 14 24 5 17Z" stroke="url(#whaleCrest)" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M10 17.5C17 15.5 24 16 30 18.2" stroke="#e9fbff" stroke-width="0.9" stroke-opacity="0.7" stroke-linecap="round"/>
+            <circle cx="24" cy="14.2" r="0.9" fill="#b7f4ff"/>
+            <defs>
+              <linearGradient id="whaleCrest" x1="5" y1="15" x2="65" y2="15" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#ffffff"/>
+                <stop offset="0.55" stop-color="#8beeff"/>
+                <stop offset="1" stop-color="#a899ff"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <p class="eyebrow">Chichi Companion</p>
+        <h1 id="title">WELCOME TO THE COSMOS</h1>
+      </header>
+
+      <form id="login" novalidate>
+        <div class="field" id="fieldUser">
+          <label for="username">Tài khoản</label>
+          <input id="username" name="username" type="text" placeholder="Nhập tên đăng nhập"
+                 autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+        </div>
+
+        <div class="field" id="fieldPass">
+          <label for="password">Mật khẩu</label>
+          <div class="pw">
+            <input id="password" name="password" type="password" placeholder="Nhập mật khẩu"
+                   autocomplete="current-password" required>
+            <button class="pw-toggle" id="pwToggle" type="button" aria-label="Hiện mật khẩu" aria-pressed="false">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/>
+                <circle cx="12" cy="12" r="3"/>
+                <path class="slash" d="M4 4l16 16"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <p class="msg" id="msg" role="status" aria-live="polite"></p>
+
+        <button class="btn" id="submit" type="submit">
+          <span class="btn-label">Đăng nhập</span>
+          <span class="btn-spin" aria-hidden="true"></span>
+        </button>
+      </form>
+    </section>
+  </main>
+
+  <noscript><style>.card{opacity:1!important;visibility:visible!important;transform:none!important;filter:none!important}</style></noscript>
+  <script src="js/app.js"></script>
+</body>
+</html>
