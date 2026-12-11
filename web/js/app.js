@@ -1,11 +1,11 @@
 /* ============================================================================
    Chichi Companion — Deep Cosmos & Realistic Humpback Baleen Whale Engine
-   • Single monumental outline-only White Baleen Whale (stroke-only, zero fill)
-   • Realistic humpback anatomy: rostrum tubercles, expressive almond eye,
-     11 sweeping ventral throat pleats, knobby long pectoral flippers,
-     humpback dorsal fin, and sculpted winged tail flukes
-   • Continuous kinematic spine + organic free-roaming steering + smooth 3D roll
-     (zero teleporting, zero looping blink, endless varied swimming paths)
+   • Intro: a sleek realistic outline White Baleen Whale glides swiftly across
+     the cosmos, then transitions smoothly into the centered login screen
+   • Login screen: a single monumental 3x realistic Humpback Baleen Whale swims
+     continuously and freely in pure 2D (no 3D paper-like rolling, no teleport,
+     no looping blink)
+   • 100% pure luminous line-art / outline (stroke-only, zero body fill)
    ============================================================================ */
 (function () {
   'use strict';
@@ -52,7 +52,7 @@
   const state = {
     phase: 'ready', // 'intro' | 'ready'
     introStart: 0,
-    introDuration: 5200,
+    introDuration: 3900,
     cameraZoom: 1,
     lastTime: 0,
     elapsed: 0,
@@ -145,7 +145,7 @@
   }
 
   function emitTrailParticle(x, y, vx, vy, alpha, size) {
-    if (whaleTrails.length > 220) return;
+    if (whaleTrails.length > 240) return;
     whaleTrails.push({
       x,
       y,
@@ -153,265 +153,262 @@
       vy: vy + rand(-10, 10),
       r: size || rand(0.7, 1.9),
       life: 0,
-      maxLife: rand(1.2, 2.8),
+      maxLife: rand(1.1, 2.6),
       alpha: alpha || rand(0.28, 0.68),
       cyan: Math.random() < 0.65
     });
   }
 
   /* ==========================================================================
-     SINGLE GIANT REALISTIC HUMPBACK BALEEN WHALE
-     Continuous Kinematic Spine + Organic Free-Roaming Physics + Smooth 3D Roll
+     PURE 2D KINEMATIC SPINE WHALE SYSTEM (Zero 3D paper-roll, Zero teleport!)
+     Two distinct entities:
+       1. introWhale — sleek medium-large whale gliding swiftly across the intro
+       2. mainWhale  — single monumental 3x whale swimming freely on the 2D plane
+                       around the login screen continuously without interruption
      ========================================================================== */
   const SPINE_COUNT = 46;
 
-  const whale = {
-    length: 900,
-    nodes: [],         // [{x, y, roll}] from snout (0) to tail base (SPINE_COUNT-1)
-    heading: -0.22,    // radians
-    angVel: 0,
-    speed: 62,
-    swimPhase: 0.3,
-    roll: 0,           // 0 = upright swimming right, Math.PI = upright swimming left
-    targetRoll: 0,
-    opacity: 0.92,
-    targetX: 0,
-    targetY: 0,
-    targetTimer: 0,
-    wanderSeed: rand(0, 100),
-    trailAcc: 0,
-    initialized: false
-  };
+  function createWhaleState() {
+    return {
+      length: 900,
+      nodes: [],       // [{x, y}] purely on the 2D plane
+      heading: -0.2,
+      angVel: 0,
+      speed: 70,
+      swimPhase: 0.3,
+      opacity: 0,
+      active: false,
+      targetX: 0,
+      targetY: 0,
+      targetTimer: 0,
+      wanderSeed: rand(0, 100),
+      trailAcc: 0,
+      initialized: false
+    };
+  }
 
-  function computeWhaleLength() {
-    if (W < 640) {
-      return clamp(Math.max(W, H) * 0.68, 460, 620);
-    }
+  const introWhale = createWhaleState();
+  const mainWhale = createWhaleState();
+
+  function computeIntroWhaleLength() {
+    if (W < 640) return clamp(W * 0.72, 260, 380);
+    return clamp(W * 0.40, 380, 540);
+  }
+
+  function computeMainWhaleLength() {
+    if (W < 640) return clamp(Math.max(W, H) * 0.68, 460, 620);
     return clamp(W * 0.72, 740, 1080);
   }
 
-  function pickNextWaypoint(avoidCurrent) {
-    // Choose varied organic destinations across the entire viewport so the giant whale
-    // glides continuously in huge, sweeping, cinematic arcs from every direction
-    const padX = W * 0.10;
-    const padY = H * 0.12;
+  function initSpinePose(w, length, startX, startY, heading, curveRate) {
+    w.length = length;
+    const segLen = length / (SPINE_COUNT - 1);
+    w.heading = heading;
+    w.angVel = 0;
+    w.nodes = [];
+
+    let cx = startX;
+    let cy = startY;
+    let ang = heading + Math.PI;
+    for (let i = 0; i < SPINE_COUNT; i++) {
+      const u = i / (SPINE_COUNT - 1);
+      w.nodes.push({ x: cx, y: cy });
+      ang += (curveRate || 0) * Math.sin(u * Math.PI * 1.15);
+      cx += Math.cos(ang) * segLen;
+      cy += Math.sin(ang) * segLen;
+    }
+    w.initialized = true;
+  }
+
+  function updateKinematicSpine2D(w, dt, maxBendPerSeg, waveStrength) {
+    const segLen = w.length / (SPINE_COUNT - 1);
+    const head = w.nodes[0];
+
+    head.x += Math.cos(w.heading) * w.speed * dt;
+    head.y += Math.sin(w.heading) * w.speed * dt;
+
+    for (let i = 1; i < SPINE_COUNT; i++) {
+      const prev = w.nodes[i - 1];
+      const curr = w.nodes[i];
+      const u = i / (SPINE_COUNT - 1);
+
+      const segAngle = Math.atan2(curr.y - prev.y, curr.x - prev.x);
+      let refAngle;
+      if (i === 1) {
+        refAngle = wrapAngle(w.heading + Math.PI);
+      } else {
+        const prev2 = w.nodes[i - 2];
+        refAngle = Math.atan2(prev.y - prev2.y, prev.x - prev2.x);
+      }
+
+      const bend = clamp(wrapAngle(segAngle - refAngle), -maxBendPerSeg, maxBendPerSeg);
+      // Natural 2D sinusoidal swimming undulation growing smoothly toward the tail flukes
+      const waveTorque =
+        Math.pow(u, 1.6) *
+        waveStrength *
+        Math.sin(w.swimPhase - u * 4.5);
+
+      const finalAngle = refAngle + bend * 0.985 + waveTorque;
+      curr.x = prev.x + Math.cos(finalAngle) * segLen;
+      curr.y = prev.y + Math.sin(finalAngle) * segLen;
+    }
+  }
+
+  function pickNextWaypoint(w, avoidCurrent) {
+    // Wide varied targets across the entire screen so the giant whale cruises freely
+    // in smooth, unpredictable 2D sweeping curves (diagonals, figure-8s, wide arcs)
+    const padX = W * 0.08;
+    const padY = H * 0.10;
     let tx = rand(padX, W - padX);
     let ty = rand(padY, H - padY);
 
-    if (avoidCurrent && whale.nodes.length) {
-      const hx = whale.nodes[0].x;
-      const hy = whale.nodes[0].y;
+    if (avoidCurrent && w.nodes.length) {
+      const hx = w.nodes[0].x;
+      const hy = w.nodes[0].y;
       for (let tries = 0; tries < 10; tries++) {
         const cx = rand(padX, W - padX);
         const cy = rand(padY, H - padY);
-        const dist = Math.hypot(cx - hx, cy - hy);
-        if (dist > Math.max(W, H) * 0.48) {
+        if (Math.hypot(cx - hx, cy - hy) > Math.max(W, H) * 0.48) {
           tx = cx;
           ty = cy;
           break;
         }
       }
     }
-    whale.targetX = tx;
-    whale.targetY = ty;
-    whale.targetTimer = rand(7.5, 13.0);
+    w.targetX = tx;
+    w.targetY = ty;
+    w.targetTimer = rand(7.0, 12.0);
   }
 
-  function resetWhalePose(startX, startY, heading, curveRate) {
-    whale.length = computeWhaleLength();
-    const segLen = whale.length / (SPINE_COUNT - 1);
-    whale.heading = heading;
-    whale.angVel = 0;
-    whale.roll = Math.cos(heading) >= 0 ? 0 : Math.PI;
-    whale.targetRoll = whale.roll;
-    whale.nodes = [];
-
-    let cx = startX;
-    let cy = startY;
-    let ang = heading + Math.PI; // trailing behind the head
-    for (let i = 0; i < SPINE_COUNT; i++) {
-      const u = i / (SPINE_COUNT - 1);
-      whale.nodes.push({ x: cx, y: cy, roll: whale.roll });
-      const bend = (curveRate || 0) * Math.sin(u * Math.PI * 1.15);
-      ang += bend;
-      cx += Math.cos(ang) * segLen;
-      cy += Math.sin(ang) * segLen;
-    }
-    whale.initialized = true;
+  function prepareIntroWhale() {
+    const len = computeIntroWhaleLength();
+    // Start just off lower-left, angled gracefully upward-right for a swift cinematic glide
+    initSpinePose(introWhale, len, -len * 0.08, H * 0.68, -0.26, 0.008);
+    introWhale.swimPhase = 0.2;
+    introWhale.speed = clamp(W * 0.38, 340, 620);
+    introWhale.opacity = 0;
+    introWhale.active = true;
   }
 
-  function initWhale(forIntro) {
-    whale.length = computeWhaleLength();
-    if (forIntro) {
-      // Begin gracefully off lower-left, sweeping upward & rightward into the cosmos
-      resetWhalePose(W * 0.06, H * 0.66, -0.26, 0.008);
-      whale.opacity = 0;
-      whale.targetX = W * 0.84;
-      whale.targetY = H * 0.30;
-      whale.targetTimer = 6;
-    } else if (!whale.initialized) {
-      // Start already gliding majestically across the scene (no intro wait)
-      resetWhalePose(W * 0.62, H * 0.38, -0.18, 0.012);
-      whale.opacity = 0.92;
-      pickNextWaypoint(true);
+  function prepareMainWhale(enterFromEdge) {
+    const len = computeMainWhaleLength();
+    if (enterFromEdge) {
+      // Begin gliding smoothly right into view as the login card fades in (zero dead wait)
+      initSpinePose(mainWhale, len, W * 0.28, H * 0.64, -0.24, 0.010);
+      mainWhale.opacity = 0;
     } else {
-      // Keep continuity on resize! Just rescale segment spacing gently
-      whale.length = computeWhaleLength();
+      // Already gracefully gliding across the screen when intro is skipped
+      initSpinePose(mainWhale, len, W * 0.64, H * 0.36, -0.18, 0.011);
+      mainWhale.opacity = 0.90;
     }
+    mainWhale.speed = clamp(Math.min(W, H) * 0.095, 58, 96);
+    mainWhale.active = true;
+    pickNextWaypoint(mainWhale, true);
   }
 
-  function stepWhalePhysics(dt, t, now) {
-    if (!whale.nodes.length) initWhale(false);
+  function stepIntroWhale(dt, now) {
+    if (!introWhale.active) return;
 
-    const L = whale.length;
-    const segLen = L / (SPINE_COUNT - 1);
-    const head = whale.nodes[0];
+    const p = clamp((now - state.introStart) / state.introDuration, 0, 1);
+    introWhale.swimPhase += dt * 3.1;
+
+    // Gentle upward-then-leveling sweeping S-arc across the whole viewport
+    const desiredHeading = -0.34 + 0.30 * Math.sin(p * Math.PI * 0.85) + 0.10 * p;
+    const diff = wrapAngle(desiredHeading - introWhale.heading);
+    introWhale.heading = wrapAngle(introWhale.heading + diff * Math.min(1, dt * 3.0));
+
+    // Brisk, cinematic speed so the intro whale sweeps cleanly across the screen in ~3.6s
+    const totalTravel = W + introWhale.length * 1.45;
+    const baseSpeed = totalTravel / (state.introDuration / 1000) * 1.12;
+    introWhale.speed = baseSpeed * (0.94 + 0.12 * Math.sin(introWhale.swimPhase));
 
     if (!reducedMotion) {
-      whale.swimPhase += dt * 1.48;
+      updateKinematicSpine2D(introWhale, dt, 0.032, 0.0135);
     }
 
+    // Smooth fade-in and graceful fade-out as it exits past the upper-right
+    const fadeIn = clamp(p / 0.14, 0, 1);
+    const fadeOut = state.phase === 'intro' ? clamp((1 - p) / 0.18, 0, 1) : 0;
     if (state.phase === 'intro') {
-      const p = clamp((now - state.introStart) / state.introDuration, 0, 1);
-      whale.opacity = clamp(p / 0.22, 0, 1) * 0.95;
-
-      // Guide the giant whale smoothly across the hero center during intro
-      // then seamlessly release it into free-roaming steering at p = 1 (zero jump!)
-      const guideX = lerp(W * 0.14, W * 0.88, easeOutQuart(p));
-      const guideY = lerp(H * 0.64, H * 0.32, p) - Math.sin(p * Math.PI) * H * 0.10;
-      const desired = Math.atan2(guideY - head.y, guideX - head.x);
-      const diff = wrapAngle(desired - whale.heading);
-      whale.angVel = lerp(whale.angVel, clamp(diff * 1.4, -0.58, 0.58), Math.min(1, dt * 3.2));
-      whale.heading = wrapAngle(whale.heading + whale.angVel * dt);
-
-      const baseSpd = clamp(W * 0.115, 76, 155);
-      whale.speed = lerp(whale.speed, baseSpd * (0.92 + 0.14 * Math.sin(whale.swimPhase)), dt * 2.5);
+      introWhale.opacity = Math.min(fadeIn, fadeOut) * 0.95;
     } else {
-      whale.opacity = lerp(whale.opacity, 0.90, Math.min(1, dt * 2.5));
-
-      if (!reducedMotion) {
-        whale.targetTimer -= dt;
-        const distToTarget = Math.hypot(whale.targetX - head.x, whale.targetY - head.y);
-        if (whale.targetTimer <= 0 || distToTarget < Math.min(W, H) * 0.24) {
-          pickNextWaypoint(true);
-        }
-
-        // Organic layered wandering steering toward shifting waypoints
-        const desiredAngle = Math.atan2(whale.targetY - head.y, whale.targetX - head.x);
-        const angleDiff = wrapAngle(desiredAngle - whale.heading);
-
-        // Multi-frequency non-repeating drift so motion never feels mechanical
-        const s = whale.wanderSeed;
-        const organicWander =
-          Math.sin(t * 0.23 + s) * 0.18 +
-          Math.sin(t * 0.41 + s * 1.7) * 0.11 +
-          Math.cos(t * 0.13 + s * 0.6) * 0.09;
-
-        // Soft wide-arena boundary steering: lets the giant whale sweep majestically
-        // slightly past the edges and bank back smoothly in huge graceful arcs
-        // (never folding sharply in half, never teleporting!)
-        let boundaryTurn = 0;
-        const padOutX = W * 0.22;
-        const padOutY = H * 0.20;
-        if (head.x < -padOutX || head.x > W + padOutX || head.y < -padOutY || head.y > H + padOutY) {
-          const toCenter = Math.atan2(H * 0.5 - head.y, W * 0.5 - head.x);
-          const centerDiff = wrapAngle(toCenter - whale.heading);
-          const outX = Math.max(0, -padOutX - head.x, head.x - (W + padOutX)) / Math.max(1, W * 0.35);
-          const outY = Math.max(0, -padOutY - head.y, head.y - (H + padOutY)) / Math.max(1, H * 0.35);
-          const urgency = clamp(0.45 + Math.max(outX, outY) * 1.1, 0.45, 1.35);
-          boundaryTurn = clamp(centerDiff, -0.85, 0.85) * urgency * 0.42;
-        }
-
-        // Gentle rhythmic swim yaw from body undulation
-        const swimYaw = Math.sin(whale.swimPhase) * 0.04;
-
-        // Majestic slow turning radius (real humpback proportions: smooth sweeping arches)
-        const targetAngVel = clamp(
-          angleDiff * 0.22 + organicWander * 0.65 + boundaryTurn + swimYaw,
-          -0.23,
-          0.23
-        );
-        whale.angVel = lerp(whale.angVel, targetAngVel, Math.min(1, dt * 1.5));
-        whale.heading = wrapAngle(whale.heading + whale.angVel * dt);
-
-        // Serene, living cruise speed with subtle propulsion breathing
-        const cruise = clamp(Math.min(W, H) * 0.095, 58, 96);
-        const turnSlowdown = 1 - Math.abs(whale.angVel) * 0.35;
-        const strokePulse = 0.91 + 0.13 * Math.sin(whale.swimPhase - 0.7);
-        whale.speed = lerp(whale.speed, cruise * turnSlowdown * strokePulse, Math.min(1, dt * 2.0));
-      }
+      introWhale.opacity = lerp(introWhale.opacity, 0, Math.min(1, dt * 4.5));
+      if (introWhale.opacity < 0.01) introWhale.active = false;
     }
+  }
+
+  function stepMainWhale(dt, t) {
+    if (!mainWhale.active) return;
+
+    // Smooth fade in after entering the login screen
+    mainWhale.opacity = lerp(mainWhale.opacity, 0.90, Math.min(1, dt * 1.6));
 
     if (reducedMotion) return;
 
-    // Advance head smoothly along heading
-    head.x += Math.cos(whale.heading) * whale.speed * dt;
-    head.y += Math.sin(whale.heading) * whale.speed * dt;
+    mainWhale.swimPhase += dt * 1.48;
+    const head = mainWhale.nodes[0];
 
-    // Smooth 3D axial roll when heading turns between rightward and leftward
-    // Uses hysteresis so it never jitters near vertical, always gliding upright!
-    const cosH = Math.cos(whale.heading);
-    if (cosH > 0.18) whale.targetRoll = 0;
-    else if (cosH < -0.18) whale.targetRoll = Math.PI;
-
-    const rollDiff = whale.targetRoll - whale.roll;
-    whale.roll += clamp(rollDiff * 1.35, -1.2, 1.2) * dt;
-    whale.roll = clamp(whale.roll, 0, Math.PI);
-    head.roll = whale.roll;
-
-    // Follow-the-leader kinematic spine with realistic whale backbone stiffness
-    // and subtle natural tail propulsion wave (max ~68 deg total body arch)
-    const maxBendPerSeg = 0.029;
-    for (let i = 1; i < SPINE_COUNT; i++) {
-      const prev = whale.nodes[i - 1];
-      const curr = whale.nodes[i];
-      const u = i / (SPINE_COUNT - 1);
-
-      let dx = curr.x - prev.x;
-      let dy = curr.y - prev.y;
-      let segAngle = Math.atan2(dy, dx);
-
-      // Reference backward tangent from the previous segment
-      let refAngle;
-      if (i === 1) {
-        refAngle = wrapAngle(whale.heading + Math.PI);
-      } else {
-        const prev2 = whale.nodes[i - 2];
-        refAngle = Math.atan2(prev.y - prev2.y, prev.x - prev2.x);
-      }
-
-      // Limit curvature so the whale's torso bends realistically like a living skeleton
-      let bend = wrapAngle(segAngle - refAngle);
-      bend = clamp(bend, -maxBendPerSeg, maxBendPerSeg);
-
-      // Add subtle hydrodynamic dorsal-ventral propulsion flex growing toward the tail
-      const waveTorque =
-        Math.pow(u, 1.6) *
-        0.0095 *
-        Math.sin(whale.swimPhase - u * 4.4) *
-        Math.cos(curr.roll);
-
-      const finalAngle = refAngle + bend * 0.985 + waveTorque;
-      curr.x = prev.x + Math.cos(finalAngle) * segLen;
-      curr.y = prev.y + Math.sin(finalAngle) * segLen;
-
-      // Propagate 3D axial roll smoothly down the spine from head to tail
-      curr.roll = lerp(curr.roll, prev.roll, Math.min(1, dt * 6.5));
+    mainWhale.targetTimer -= dt;
+    const distToTarget = Math.hypot(mainWhale.targetX - head.x, mainWhale.targetY - head.y);
+    if (mainWhale.targetTimer <= 0 || distToTarget < Math.min(W, H) * 0.24) {
+      pickNextWaypoint(mainWhale, true);
     }
+
+    // Organic free-roaming 2D steering (never repeats a fixed orbit!)
+    const desiredAngle = Math.atan2(mainWhale.targetY - head.y, mainWhale.targetX - head.x);
+    const angleDiff = wrapAngle(desiredAngle - mainWhale.heading);
+
+    const s = mainWhale.wanderSeed;
+    const organicWander =
+      Math.sin(t * 0.21 + s) * 0.14 +
+      Math.sin(t * 0.39 + s * 1.7) * 0.09 +
+      Math.cos(t * 0.12 + s * 0.6) * 0.07;
+
+    // Soft wide-arena boundary steering: lets the giant whale sweep slightly past edges
+    // and curve smoothly back into the viewport on a wide, regal 2D arc — zero teleport!
+    let boundaryTurn = 0;
+    const padOutX = W * 0.22;
+    const padOutY = H * 0.20;
+    if (head.x < -padOutX || head.x > W + padOutX || head.y < -padOutY || head.y > H + padOutY) {
+      const toCenter = Math.atan2(H * 0.5 - head.y, W * 0.5 - head.x);
+      const centerDiff = wrapAngle(toCenter - mainWhale.heading);
+      const outX = Math.max(0, -padOutX - head.x, head.x - (W + padOutX)) / Math.max(1, W * 0.35);
+      const outY = Math.max(0, -padOutY - head.y, head.y - (H + padOutY)) / Math.max(1, H * 0.35);
+      const urgency = clamp(0.45 + Math.max(outX, outY) * 1.1, 0.45, 1.35);
+      boundaryTurn = clamp(centerDiff, -0.85, 0.85) * urgency * 0.44;
+    }
+
+    const swimYaw = Math.sin(mainWhale.swimPhase) * 0.036;
+
+    // Graceful majestic turning speed so the body always keeps an elegant natural curve
+    const targetAngVel = clamp(
+      angleDiff * 0.22 + organicWander + boundaryTurn + swimYaw,
+      -0.23,
+      0.23
+    );
+    mainWhale.angVel = lerp(mainWhale.angVel, targetAngVel, Math.min(1, dt * 1.5));
+    mainWhale.heading = wrapAngle(mainWhale.heading + mainWhale.angVel * dt);
+
+    // Living, serene cruise speed with subtle tail-stroke propulsion pulse
+    const cruise = clamp(Math.min(W, H) * 0.098, 60, 100);
+    const turnSlowdown = 1 - Math.abs(mainWhale.angVel) * 0.32;
+    const strokePulse = 0.91 + 0.13 * Math.sin(mainWhale.swimPhase - 0.7);
+    mainWhale.speed = lerp(mainWhale.speed, cruise * turnSlowdown * strokePulse, Math.min(1, dt * 2.0));
+
+    updateKinematicSpine2D(mainWhale, dt, 0.029, 0.0095);
   }
 
-  /* ---------- Continuous Spine Frame Sampler (with 3D Roll Projection) ---------- */
-  // Returns screen position for local whale coordinates (u, v, z):
-  //   u ∈ [0..1] : snout (0) -> tail notch (1); values > 1 extrapolate gracefully off tail
+  /* ---------- Pure 2D Spine Frame Sampler (Zero Paper-Flattening Roll!) ---------- */
+  // Maps local whale coordinates (u, v) cleanly onto the curved 2D spine:
+  //   u ∈ [0..1] : snout (0) -> tail base (1); values > 1 extrapolate off tail
   //   v          : dorsal (-) / ventral (+) as fraction of whale length L
-  //   z          : near-side (+) / far-side (-) lateral offset as fraction of L
-  function sampleWhalePoint(u, v, z) {
-    const nodes = whale.nodes;
-    const L = whale.length;
+  function sampleWhale2D(w, u, v) {
+    const nodes = w.nodes;
+    const L = w.length;
     const maxIdx = SPINE_COUNT - 1;
 
     const fIdx = u * maxIdx;
-    let sx, sy, tx, ty, roll;
+    let sx, sy, tx, ty;
 
     if (fIdx <= 0) {
       const n0 = nodes[0];
@@ -424,11 +421,10 @@
       const extra = -u * L;
       sx = n0.x + tx * extra;
       sy = n0.y + ty * extra;
-      roll = n0.roll;
     } else if (fIdx >= maxIdx) {
       const nA = nodes[maxIdx - 1];
       const nB = nodes[maxIdx];
-      const dx = nA.x - nB.x; // forward direction
+      const dx = nA.x - nB.x;
       const dy = nA.y - nB.y;
       const len = Math.hypot(dx, dy) || 1;
       tx = dx / len;
@@ -436,7 +432,6 @@
       const extra = (u - 1) * L;
       sx = nB.x - tx * extra;
       sy = nB.y - ty * extra;
-      roll = nB.roll;
     } else {
       const i0 = Math.floor(fIdx);
       const frac = fIdx - i0;
@@ -444,149 +439,131 @@
       const n1 = nodes[i0 + 1];
       sx = lerp(n0.x, n1.x, frac);
       sy = lerp(n0.y, n1.y, frac);
-      roll = lerp(n0.roll, n1.roll, frac);
 
-      // Smooth centered tangent
       const pPrev = nodes[Math.max(0, i0 - 1)];
       const pNext = nodes[Math.min(maxIdx, i0 + 2)];
-      const dx = pPrev.x - pNext.x; // forward tangent (towards nose)
+      const dx = pPrev.x - pNext.x;
       const dy = pPrev.y - pNext.y;
       const len = Math.hypot(dx, dy) || 1;
       tx = dx / len;
       ty = dy / len;
     }
 
-    // Clockwise 90° normal relative to forward tangent (points ventral/down when swimming right)
+    // Pure 2D perpendicular normal (clockwise 90° from forward tangent)
     const nx = -ty;
     const ny = tx;
-
-    // Smooth 3D roll around spine axis:
-    // At roll = 0 (rightward): proj = +v (dorsal up, ventral down)
-    // At roll = π (leftward):  proj = -v, combined with flipped N -> STILL dorsal up, ventral down!
-    // At roll = π/2 (mid-bank): proj = +z (shows full 3D breadth of torso, wings & horizontal flukes!)
-    const proj = (v * Math.cos(roll) + (z || 0) * Math.sin(roll)) * L;
+    const offset = v * L;
 
     return [
-      sx + nx * proj - pointer.x * 26,
-      sy + ny * proj - pointer.y * 18
+      sx + nx * offset - pointer.x * 24,
+      sy + ny * offset - pointer.y * 16
     ];
   }
 
   /* ==========================================================================
-     REALISTIC HUMPBACK BALEEN WHALE ANATOMY (Pure Luminous Outline / Zero Fill)
-     Carefully crafted from the reference silhouette:
-       • Broad rounded rostrum with dorsal tubercles + tip jaw tubercles
-       • Sweeping arched mouthline curving into an expressive almond eye & brow
-       • 11 deep parallel ventral throat grooves (pleats) following belly fullness
-       • Sculpted humpback back with realistic rounded-stepped dorsal fin
-       • Long knobby scalloped pectoral flippers (near & far) with gentle glide sway
-       • Dramatic broad 3/4-view winged tail flukes with central notch & keel ridge
+     REALISTIC HUMPBACK BALEEN WHALE ANATOMY (Pure 2D Outline / Zero Fill)
      ========================================================================== */
 
   // Dorsal silhouette with rostrum tubercles & characteristic humpback dorsal fin
   const DORSAL_PROFILE = [
-    [0.000,  0.004, 0.00],
-    [0.006, -0.011, 0.00],
-    [0.018, -0.022, 0.00],
-    // Rostrum tubercles (organic subtle bumps on top of snout)
-    [0.032, -0.027, 0.00],
-    [0.042, -0.035, 0.00], // tubercle 1
-    [0.052, -0.030, 0.00],
-    [0.066, -0.039, 0.00], // tubercle 2
-    [0.078, -0.034, 0.00],
-    [0.095, -0.044, 0.00], // tubercle 3
-    [0.109, -0.039, 0.00],
-    [0.128, -0.049, 0.00], // tubercle 4
-    [0.143, -0.045, 0.00],
-    // Smooth rising head crest & blowhole ridge
-    [0.190, -0.053, 0.00],
-    [0.255, -0.062, 0.00],
-    [0.340, -0.070, 0.00],
-    [0.435, -0.071, 0.00],
-    [0.530, -0.065, 0.00],
-    [0.605, -0.056, 0.00],
-    // Authentic humpback dorsal fin (gentle hump step + falcate peak)
-    [0.642, -0.056, 0.00],
-    [0.668, -0.066, 0.00],
-    [0.692, -0.081, 0.00],
-    [0.703, -0.068, 0.00],
-    [0.716, -0.050, 0.00],
-    // Sweeping muscular tail peduncle
-    [0.768, -0.036, 0.00],
-    [0.822, -0.025, 0.00],
-    [0.876, -0.016, 0.00]
+    [0.000,  0.004],
+    [0.006, -0.011],
+    [0.018, -0.022],
+    // Rostrum tubercles on top of snout
+    [0.032, -0.027],
+    [0.042, -0.035],
+    [0.052, -0.030],
+    [0.066, -0.039],
+    [0.078, -0.034],
+    [0.095, -0.044],
+    [0.109, -0.039],
+    [0.128, -0.049],
+    [0.143, -0.045],
+    // Smooth rising head crest & arched back
+    [0.190, -0.053],
+    [0.255, -0.062],
+    [0.340, -0.070],
+    [0.435, -0.071],
+    [0.530, -0.065],
+    [0.605, -0.056],
+    // Humpback dorsal fin (gentle hump step + curved peak)
+    [0.642, -0.056],
+    [0.668, -0.066],
+    [0.692, -0.081],
+    [0.703, -0.068],
+    [0.716, -0.050],
+    // Tapered muscular tail peduncle
+    [0.768, -0.036],
+    [0.822, -0.025],
+    [0.876, -0.016]
   ];
 
-  // Smooth rounded ventral throat & belly contour (from rounded chin to tail stock)
+  // Smooth rounded ventral throat & belly contour
   const VENTRAL_PROFILE = [
-    [0.000,  0.004, 0.00],
-    [0.008,  0.024, 0.00],
-    [0.030,  0.048, 0.00],
-    [0.072,  0.074, 0.00],
-    [0.132,  0.098, 0.00],
-    [0.205,  0.114, 0.00],
-    [0.285,  0.118, 0.00],
-    [0.370,  0.110, 0.00],
-    [0.460,  0.095, 0.00],
-    [0.555,  0.076, 0.00],
-    [0.645,  0.056, 0.00],
-    [0.730,  0.038, 0.00],
-    [0.808,  0.024, 0.00],
-    [0.876,  0.014, 0.00]
+    [0.000,  0.004],
+    [0.008,  0.024],
+    [0.030,  0.048],
+    [0.072,  0.074],
+    [0.132,  0.098],
+    [0.205,  0.114],
+    [0.285,  0.118],
+    [0.370,  0.110],
+    [0.460,  0.095],
+    [0.555,  0.076],
+    [0.645,  0.056],
+    [0.730,  0.038],
+    [0.808,  0.024],
+    [0.876,  0.014]
   ];
 
-  // Sweeping upper jaw / mouthline curving gracefully back beneath the eye
   const MOUTH_UPPER = [
-    [0.002,  0.006, 0.018],
-    [0.038, -0.005, 0.028],
-    [0.095, -0.008, 0.042],
-    [0.165, -0.002, 0.052],
-    [0.225,  0.010, 0.056],
-    [0.268,  0.027, 0.054],
-    [0.300,  0.034, 0.050]
+    [0.002,  0.006],
+    [0.038, -0.005],
+    [0.095, -0.008],
+    [0.165, -0.002],
+    [0.225,  0.010],
+    [0.268,  0.027],
+    [0.300,  0.034]
   ];
 
-  // Subtle lower jaw lip rim right below the mouthline
   const MOUTH_LOWER = [
-    [0.005,  0.013, 0.018],
-    [0.052,  0.006, 0.029],
-    [0.120,  0.007, 0.043],
-    [0.195,  0.016, 0.052],
-    [0.260,  0.031, 0.053]
+    [0.005,  0.013],
+    [0.052,  0.006],
+    [0.120,  0.007],
+    [0.195,  0.016],
+    [0.260,  0.031]
   ];
 
-  // Organic longitudinal flank & back muscle contours (like the reference drawing)
   const FLANK_UPPER_CONTOUR = [
-    [0.175, -0.042, 0.032],
-    [0.245, -0.030, 0.048],
-    [0.335, -0.014, 0.058],
-    [0.455, -0.008, 0.055],
-    [0.575, -0.012, 0.042],
-    [0.680, -0.016, 0.026]
+    [0.175, -0.042],
+    [0.245, -0.030],
+    [0.335, -0.014],
+    [0.455, -0.008],
+    [0.575, -0.012],
+    [0.680, -0.016]
   ];
 
   const FLANK_LOWER_CONTOUR = [
-    [0.375,  0.042, 0.056],
-    [0.490,  0.044, 0.048],
-    [0.605,  0.032, 0.034],
-    [0.715,  0.018, 0.020],
-    [0.825,  0.006, 0.010],
-    [0.895, -0.002, 0.004]
+    [0.375,  0.042],
+    [0.490,  0.044],
+    [0.605,  0.032],
+    [0.715,  0.018],
+    [0.825,  0.006],
+    [0.895, -0.002]
   ];
 
   const TAIL_KEEL_CONTOUR = [
-    [0.695,  0.036, 0.018],
-    [0.775,  0.020, 0.012],
-    [0.848,  0.008, 0.006],
-    [0.915, -0.004, 0.000]
+    [0.695,  0.036],
+    [0.775,  0.020],
+    [0.848,  0.008],
+    [0.915, -0.004]
   ];
 
-  // Precompute 11 realistic curved ventral throat pleats (các đường kẻ dưới hàm)
-  // They fan cleanly from the rounded chin tip across the full throat pouch to the belly
+  // 11 realistic sweeping parallel ventral throat grooves (các đường kẻ dưới hàm)
   const PLEAT_COUNT = 11;
   const THROAT_PLEATS = [];
   for (let p = 0; p < PLEAT_COUNT; p++) {
-    const f = (p + 0.5) / PLEAT_COUNT; // 0 = near mouthline, 1 = near outer chin edge
+    const f = (p + 0.5) / PLEAT_COUNT;
     const uStart = lerp(0.009, 0.026, Math.pow(f, 1.35));
     const uEnd = lerp(0.57, 0.44, Math.abs(f - 0.35) * 1.15);
     const pts = [];
@@ -594,8 +571,6 @@
     for (let s = 0; s <= steps; s++) {
       const k = s / steps;
       const u = lerp(uStart, uEnd, k);
-
-      // Approximate upper jaw-to-belly boundary & lower ventral profile at station u
       const vTop =
         u < 0.27
           ? lerp(0.010, 0.034, Math.pow(u / 0.27, 1.15))
@@ -603,17 +578,12 @@
       const vBot =
         0.016 +
         0.102 * Math.sin(clamp(u / 0.54, 0, 1) * Math.PI * 0.68) * (1 - 0.14 * u);
-
-      // Smooth 3D cylindrical spacing across the rounded throat pouch
       const arc = Math.sin(f * Math.PI * 0.5);
-      const v = lerp(vTop, vBot, arc);
-      const z = Math.cos(f * Math.PI * 0.52) * 0.054 * Math.sin(clamp(u / 0.58, 0.06, 0.95) * Math.PI);
-      pts.push([u, v, z]);
+      pts.push([u, lerp(vTop, vBot, arc)]);
     }
     THROAT_PLEATS.push({ pts, f });
   }
 
-  // Smooth quadratic path tracer
   function traceSmooth(ctx, pts, close) {
     const n = pts.length;
     if (n < 2) return;
@@ -632,7 +602,6 @@
     if (close) ctx.closePath();
   }
 
-  // Fast 3-layer luminous neon stroke (pure white core + soft icy-blue aura, ZERO fill)
   function glowStroke(ctx, coreColor, glowColor, width, alpha, haloMult) {
     if (alpha <= 0.005) return;
     const h = haloMult || 4.0;
@@ -657,66 +626,59 @@
     ctx.restore();
   }
 
-  function mapCoords(arr) {
+  function map2D(w, arr) {
     const out = new Array(arr.length);
     for (let i = 0; i < arr.length; i++) {
-      out[i] = sampleWhalePoint(arr[i][0], arr[i][1], arr[i][2]);
+      out[i] = sampleWhale2D(w, arr[i][0], arr[i][1]);
     }
     return out;
   }
 
-  function drawRealisticWhale(ctx) {
-    const alpha = whale.opacity;
-    if (alpha <= 0.008 || !whale.nodes.length) return;
+  function drawRealisticWhale(ctx, w, trailRate) {
+    const alpha = w.opacity;
+    if (!w.active || alpha <= 0.008 || !w.nodes.length) return;
 
-    const L = whale.length;
-    const phase = whale.swimPhase;
-    const baseW = clamp(L * 0.0022, 1.25, 2.25);
+    const L = w.length;
+    const phase = w.swimPhase;
+    const baseW = clamp(L * 0.0022, 1.15, 2.25);
     const fineW = baseW * 0.66;
     const core = '#f5fdff';
     const glow = '#7edfff';
 
-    // Gentle wing-like glide sway for the iconic long humpback pectoral flippers
     const finSwayNear = Math.sin(phase - 1.15) * 0.022;
     const finSwayFar = Math.sin(phase - 1.55) * 0.018;
-    // Elastic hydrodynamic lag on the broad winged tail flukes
     const flukeFlex = Math.sin(phase - 4.35) * 0.026;
 
-    // --- 1. Far Pectoral Flipper (slender, graceful diagonal sweep with knobby leading edge) ---
-    const farFinCoords = [
-      [0.232, 0.112, -0.040],
-      // Scalloped knobby leading edge sweeping backward & downward at graceful ~48° angle
-      [0.252, 0.140 + finSwayFar * 0.25, -0.072],
-      [0.264, 0.156 + finSwayFar * 0.40, -0.092],
-      [0.278, 0.178 + finSwayFar * 0.55, -0.114],
-      [0.296, 0.194 + finSwayFar * 0.70, -0.136],
-      [0.314, 0.214 + finSwayFar * 0.85, -0.158],
-      [0.338, 0.228 + finSwayFar * 0.95, -0.176],
-      // Sleek tapered tip
-      [0.362, 0.234 + finSwayFar,        -0.186],
-      [0.354, 0.214 + finSwayFar * 0.85, -0.168],
-      // Smooth curved trailing edge back into belly
-      [0.332, 0.186 + finSwayFar * 0.65, -0.136],
-      [0.308, 0.152 + finSwayFar * 0.40, -0.098],
-      [0.282, 0.118, -0.052]
-    ];
-    const farFinPts = mapCoords(farFinCoords);
+    // 1. Far Pectoral Flipper (slender, graceful diagonal sweep with knobby leading edge)
+    const farFinPts = map2D(w, [
+      [0.232, 0.112],
+      [0.252, 0.140 + finSwayFar * 0.25],
+      [0.264, 0.156 + finSwayFar * 0.40],
+      [0.278, 0.178 + finSwayFar * 0.55],
+      [0.296, 0.194 + finSwayFar * 0.70],
+      [0.314, 0.214 + finSwayFar * 0.85],
+      [0.338, 0.228 + finSwayFar * 0.95],
+      [0.362, 0.234 + finSwayFar],
+      [0.354, 0.214 + finSwayFar * 0.85],
+      [0.332, 0.186 + finSwayFar * 0.65],
+      [0.308, 0.152 + finSwayFar * 0.40],
+      [0.282, 0.118]
+    ]);
     traceSmooth(ctx, farFinPts, false);
     glowStroke(ctx, core, glow, baseW * 0.86, alpha * 0.74, 3.2);
 
-    // Subtle contour detail inside far flipper
-    const farFinFold = mapCoords([
-      [0.272, 0.158 + finSwayFar * 0.45, -0.098],
-      [0.306, 0.192 + finSwayFar * 0.72, -0.136],
-      [0.338, 0.218 + finSwayFar * 0.90, -0.166]
+    const farFinFold = map2D(w, [
+      [0.272, 0.158 + finSwayFar * 0.45],
+      [0.306, 0.192 + finSwayFar * 0.72],
+      [0.338, 0.218 + finSwayFar * 0.90]
     ]);
     traceSmooth(ctx, farFinFold, false);
     glowStroke(ctx, glow, glow, fineW * 0.78, alpha * 0.32, 2.2);
 
-    // --- 2. Deep Ventral Throat Grooves (11 sweeping parallel pleats under the jaw/belly) ---
+    // 2. Deep Ventral Throat Grooves (11 sweeping parallel pleats under the jaw/belly)
     for (let i = 0; i < THROAT_PLEATS.length; i++) {
       const pleat = THROAT_PLEATS[i];
-      const pPts = mapCoords(pleat.pts);
+      const pPts = map2D(w, pleat.pts);
       traceSmooth(ctx, pPts, false);
       const pAlpha = alpha * lerp(0.56, 0.78, Math.sin(pleat.f * Math.PI));
       ctx.save();
@@ -734,32 +696,27 @@
       ctx.restore();
     }
 
-    // --- 3. Sculpted Open Winged Tail Flukes (realistic wide 3/4 butterfly wings + crisp V-notch) ---
-    // Far/upper fluke blade: sweeps upward & back to a delicate pointed wingtip (v < 0, z < 0)
-    const upperFlukeCoords = [
-      [0.874, -0.016, -0.008],
-      [0.910, -0.052 + flukeFlex * 0.35, -0.062],
-      [0.950, -0.104 + flukeFlex * 0.72, -0.128],
-      [0.994, -0.154 + flukeFlex,        -0.184], // upper graceful pointed wingtip
-      [0.986, -0.102 + flukeFlex * 0.72, -0.124],
-      [0.974, -0.052 + flukeFlex * 0.42, -0.060],
-      [0.952, -0.006 + flukeFlex * 0.20,  0.000]  // central V-notch
-    ];
-    // Near/lower fluke blade: sweeps OPEN downward & outward-back (v > 0, z > 0) — zero overlap!
-    const lowerFlukeCoords = [
-      [0.952, -0.006 + flukeFlex * 0.20,  0.000], // central V-notch
-      [0.996,  0.036 + flukeFlex * 0.45,  0.068],
-      [1.044,  0.084 + flukeFlex * 0.78,  0.142],
-      [1.088,  0.126 + flukeFlex * 1.05,  0.198], // lower sweeping pointed wingtip
-      [1.046,  0.104 + flukeFlex * 0.80,  0.156],
-      [0.996,  0.072 + flukeFlex * 0.50,  0.104],
-      [0.942,  0.042 + flukeFlex * 0.26,  0.054],
-      [0.902,  0.024 + flukeFlex * 0.12,  0.022],
-      [0.874,  0.014,  0.006]
-    ];
-
-    const upperFlukePts = mapCoords(upperFlukeCoords);
-    const lowerFlukePts = mapCoords(lowerFlukeCoords);
+    // 3. Sculpted Open Winged Tail Flukes (wide butterfly wings + crisp V-notch)
+    const upperFlukePts = map2D(w, [
+      [0.874, -0.016],
+      [0.910, -0.052 + flukeFlex * 0.35],
+      [0.950, -0.104 + flukeFlex * 0.72],
+      [0.994, -0.154 + flukeFlex],
+      [0.986, -0.102 + flukeFlex * 0.72],
+      [0.974, -0.052 + flukeFlex * 0.42],
+      [0.952, -0.006 + flukeFlex * 0.20]
+    ]);
+    const lowerFlukePts = map2D(w, [
+      [0.952, -0.006 + flukeFlex * 0.20],
+      [0.996,  0.036 + flukeFlex * 0.45],
+      [1.044,  0.084 + flukeFlex * 0.78],
+      [1.088,  0.126 + flukeFlex * 1.05],
+      [1.046,  0.104 + flukeFlex * 0.80],
+      [0.996,  0.072 + flukeFlex * 0.50],
+      [0.942,  0.042 + flukeFlex * 0.26],
+      [0.902,  0.024 + flukeFlex * 0.12],
+      [0.874,  0.014]
+    ]);
 
     traceSmooth(ctx, upperFlukePts, false);
     glowStroke(ctx, core, glow, baseW * 0.98, alpha * 0.94, 3.8);
@@ -767,67 +724,58 @@
     traceSmooth(ctx, lowerFlukePts, false);
     glowStroke(ctx, core, glow, baseW * 1.05, alpha * 0.98, 4.0);
 
-    // Sculptural peduncle-to-notch ridge & subtle fluke wing veins
-    const tailRidgePts = mapCoords([
-      [0.855, -0.001, 0.006],
-      [0.905, -0.004 + flukeFlex * 0.12, 0.003],
-      [0.950, -0.006 + flukeFlex * 0.20, 0.000]
+    const tailRidgePts = map2D(w, [
+      [0.855, -0.001],
+      [0.905, -0.004 + flukeFlex * 0.12],
+      [0.950, -0.006 + flukeFlex * 0.20]
     ]);
     traceSmooth(ctx, tailRidgePts, false);
     glowStroke(ctx, core, glow, fineW * 0.9, alpha * 0.62, 2.5);
 
-    const upperFlukeVein = mapCoords([
-      [0.896, -0.018 + flukeFlex * 0.14, -0.022],
-      [0.942, -0.066 + flukeFlex * 0.48, -0.082],
-      [0.976, -0.114 + flukeFlex * 0.78, -0.138]
+    const upperFlukeVein = map2D(w, [
+      [0.896, -0.018 + flukeFlex * 0.14],
+      [0.942, -0.066 + flukeFlex * 0.48],
+      [0.976, -0.114 + flukeFlex * 0.78]
     ]);
     traceSmooth(ctx, upperFlukeVein, false);
     glowStroke(ctx, glow, glow, fineW * 0.74, alpha * 0.34, 2.2);
 
-    const lowerFlukeVein = mapCoords([
-      [0.904,  0.014 + flukeFlex * 0.12,  0.024],
-      [0.966,  0.048 + flukeFlex * 0.42,  0.082],
-      [1.032,  0.088 + flukeFlex * 0.76,  0.144]
+    const lowerFlukeVein = map2D(w, [
+      [0.904,  0.014 + flukeFlex * 0.12],
+      [0.966,  0.048 + flukeFlex * 0.42],
+      [1.032,  0.088 + flukeFlex * 0.76]
     ]);
     traceSmooth(ctx, lowerFlukeVein, false);
     glowStroke(ctx, glow, glow, fineW * 0.78, alpha * 0.38, 2.2);
 
-    // --- 4. Organic Flank & Muscle Contours (gives sculptural realism without wireframe grid) ---
-    traceSmooth(ctx, mapCoords(FLANK_UPPER_CONTOUR), false);
+    // 4. Organic Flank & Muscle Contours
+    traceSmooth(ctx, map2D(w, FLANK_UPPER_CONTOUR), false);
     glowStroke(ctx, core, glow, fineW * 0.85, alpha * 0.36, 2.2);
 
-    traceSmooth(ctx, mapCoords(FLANK_LOWER_CONTOUR), false);
+    traceSmooth(ctx, map2D(w, FLANK_LOWER_CONTOUR), false);
     glowStroke(ctx, core, glow, fineW * 0.85, alpha * 0.38, 2.2);
 
-    traceSmooth(ctx, mapCoords(TAIL_KEEL_CONTOUR), false);
+    traceSmooth(ctx, map2D(w, TAIL_KEEL_CONTOUR), false);
     glowStroke(ctx, core, glow, fineW * 0.85, alpha * 0.45, 2.2);
 
-    // --- 5. Main Dorsal & Ventral Silhouettes ---
-    const dorsalPts = mapCoords(DORSAL_PROFILE);
-    const ventralPts = mapCoords(VENTRAL_PROFILE);
-
-    traceSmooth(ctx, dorsalPts, false);
+    // 5. Main Dorsal & Ventral Silhouettes
+    traceSmooth(ctx, map2D(w, DORSAL_PROFILE), false);
     glowStroke(ctx, core, glow, baseW * 1.12, alpha, 4.2);
 
-    traceSmooth(ctx, ventralPts, false);
+    traceSmooth(ctx, map2D(w, VENTRAL_PROFILE), false);
     glowStroke(ctx, core, glow, baseW * 1.02, alpha * 0.96, 3.8);
 
-    // --- 6. Sweeping Jawline / Mouthline & Snout Tip Tubercles ---
-    traceSmooth(ctx, mapCoords(MOUTH_UPPER), false);
+    // 6. Sweeping Jawline / Mouthline & Snout Tip Tubercles
+    traceSmooth(ctx, map2D(w, MOUTH_UPPER), false);
     glowStroke(ctx, core, glow, baseW * 0.95, alpha * 0.95, 3.4);
 
-    traceSmooth(ctx, mapCoords(MOUTH_LOWER), false);
+    traceSmooth(ctx, map2D(w, MOUTH_LOWER), false);
     glowStroke(ctx, core, glow, fineW * 0.88, alpha * 0.62, 2.4);
 
-    // 3 tiny iconic circular tubercles near the tip of the jaw (just like the reference image)
-    const tipBeads = [
-      [0.008, 0.012, 0.020],
-      [0.021, 0.007, 0.024],
-      [0.036, 0.003, 0.028]
-    ];
-    const beadR = clamp(L * 0.0036, 1.5, 3.1);
+    const tipBeads = [[0.008, 0.012], [0.021, 0.007], [0.036, 0.003]];
+    const beadR = clamp(L * 0.0036, 1.4, 3.1);
     for (let i = 0; i < tipBeads.length; i++) {
-      const b = sampleWhalePoint(tipBeads[i][0], tipBeads[i][1], tipBeads[i][2]);
+      const b = sampleWhale2D(w, tipBeads[i][0], tipBeads[i][1]);
       ctx.save();
       ctx.beginPath();
       ctx.arc(b[0], b[1], beadR, 0, Math.PI * 2);
@@ -838,40 +786,18 @@
       ctx.restore();
     }
 
-    // --- 7. Realistic Expressive Almond Eye + Curved Eyelid & Brow Folds ---
-    const eyeCenter = sampleWhalePoint(0.285, 0.009, 0.056);
-    const eyeUpper = mapCoords([
-      [0.264, 0.009, 0.055],
-      [0.282, 0.000, 0.057],
-      [0.304, 0.011, 0.055]
-    ]);
-    const eyeLower = mapCoords([
-      [0.266, 0.011, 0.055],
-      [0.284, 0.018, 0.057],
-      [0.302, 0.012, 0.055]
-    ]);
-    const eyeBrow = mapCoords([
-      [0.254, -0.005, 0.054],
-      [0.280, -0.012, 0.057],
-      [0.312,  0.000, 0.055]
-    ]);
-    const eyeUnder = mapCoords([
-      [0.266, 0.023, 0.054],
-      [0.288, 0.026, 0.055],
-      [0.314, 0.020, 0.053]
-    ]);
-
-    traceSmooth(ctx, eyeBrow, false);
+    // 7. Realistic Expressive Almond Eye + Eyelid & Brow Folds
+    const eyeCenter = sampleWhale2D(w, 0.285, 0.009);
+    traceSmooth(ctx, map2D(w, [[0.254, -0.005], [0.280, -0.012], [0.312, 0.000]]), false);
     glowStroke(ctx, core, glow, fineW * 0.85, alpha * 0.65, 2.2);
-    traceSmooth(ctx, eyeUpper, false);
+    traceSmooth(ctx, map2D(w, [[0.264, 0.009], [0.282, 0.000], [0.304, 0.011]]), false);
     glowStroke(ctx, core, glow, fineW * 1.0, alpha * 0.96, 2.6);
-    traceSmooth(ctx, eyeLower, false);
+    traceSmooth(ctx, map2D(w, [[0.266, 0.011], [0.284, 0.018], [0.302, 0.012]]), false);
     glowStroke(ctx, core, glow, fineW * 0.9, alpha * 0.86, 2.4);
-    traceSmooth(ctx, eyeUnder, false);
+    traceSmooth(ctx, map2D(w, [[0.266, 0.023], [0.288, 0.026], [0.314, 0.020]]), false);
     glowStroke(ctx, glow, glow, fineW * 0.72, alpha * 0.42, 2.0);
 
-    // Crisp luminous iris/pupil ring (stroke-only) + pinpoint glint
-    const irisR = clamp(L * 0.0052, 2.0, 4.4);
+    const irisR = clamp(L * 0.0052, 1.8, 4.4);
     ctx.save();
     ctx.beginPath();
     ctx.arc(eyeCenter[0], eyeCenter[1], irisR, 0, Math.PI * 2);
@@ -880,7 +806,6 @@
     ctx.globalAlpha = alpha * 0.95;
     ctx.stroke();
 
-    // Subtle tiny starlight catchlight
     ctx.beginPath();
     ctx.arc(eyeCenter[0] - irisR * 0.22, eyeCenter[1] - irisR * 0.22, irisR * 0.28, 0, Math.PI * 2);
     ctx.fillStyle = '#ffffff';
@@ -888,66 +813,54 @@
     ctx.fill();
     ctx.restore();
 
-    // --- 8. Iconic Long Knobby Near Pectoral Flipper (sweeping wing with organic tubercles) ---
-    // Shoulder socket fold
-    const shoulderCrease = mapCoords([
-      [0.318, 0.050, 0.056],
-      [0.344, 0.040, 0.062],
-      [0.376, 0.048, 0.060]
-    ]);
-    traceSmooth(ctx, shoulderCrease, false);
+    // 8. Long Knobby Near Pectoral Flipper
+    traceSmooth(ctx, map2D(w, [[0.318, 0.050], [0.344, 0.040], [0.376, 0.048]]), false);
     glowStroke(ctx, core, glow, fineW * 0.95, alpha * 0.68, 2.4);
 
-    // Long dramatic near flipper with authentic scalloped/knobby leading edge
-    const nearFinCoords = [
-      [0.338, 0.056, 0.062],
-      // Knobby scalloped leading edge sweeping down and back
-      [0.374, 0.104 + finSwayNear * 0.30, 0.105],
-      [0.398, 0.120 + finSwayNear * 0.42, 0.125],
-      [0.415, 0.146 + finSwayNear * 0.55, 0.148],
-      [0.442, 0.164 + finSwayNear * 0.68, 0.168],
-      [0.464, 0.192 + finSwayNear * 0.80, 0.190],
-      [0.494, 0.208 + finSwayNear * 0.90, 0.212],
-      [0.520, 0.232 + finSwayNear * 0.98, 0.234],
-      [0.554, 0.246 + finSwayNear * 1.05, 0.255],
-      [0.586, 0.264 + finSwayNear * 1.12, 0.275],
-      // Graceful curved wingtip
-      [0.624, 0.268 + finSwayNear * 1.15, 0.290],
-      [0.630, 0.250 + finSwayNear * 1.08, 0.276],
-      // Smooth sweeping trailing edge back to shoulder
-      [0.586, 0.230 + finSwayNear * 0.92, 0.244],
-      [0.542, 0.198 + finSwayNear * 0.72, 0.206],
-      [0.494, 0.156 + finSwayNear * 0.50, 0.162],
-      [0.448, 0.108 + finSwayNear * 0.28, 0.118],
-      [0.402, 0.068 + finSwayNear * 0.10, 0.078],
-      [0.362, 0.052, 0.062]
-    ];
-    const nearFinPts = mapCoords(nearFinCoords);
+    const nearFinPts = map2D(w, [
+      [0.338, 0.056],
+      [0.374, 0.104 + finSwayNear * 0.30],
+      [0.398, 0.120 + finSwayNear * 0.42],
+      [0.415, 0.146 + finSwayNear * 0.55],
+      [0.442, 0.164 + finSwayNear * 0.68],
+      [0.464, 0.192 + finSwayNear * 0.80],
+      [0.494, 0.208 + finSwayNear * 0.90],
+      [0.520, 0.232 + finSwayNear * 0.98],
+      [0.554, 0.246 + finSwayNear * 1.05],
+      [0.586, 0.264 + finSwayNear * 1.12],
+      [0.624, 0.268 + finSwayNear * 1.15],
+      [0.630, 0.250 + finSwayNear * 1.08],
+      [0.586, 0.230 + finSwayNear * 0.92],
+      [0.542, 0.198 + finSwayNear * 0.72],
+      [0.494, 0.156 + finSwayNear * 0.50],
+      [0.448, 0.108 + finSwayNear * 0.28],
+      [0.402, 0.068 + finSwayNear * 0.10],
+      [0.362, 0.052]
+    ]);
     traceSmooth(ctx, nearFinPts, false);
     glowStroke(ctx, core, glow, baseW * 1.08, alpha, 4.0);
 
-    // Delicate inner wing contour line
-    const nearFinVein = mapCoords([
-      [0.376, 0.074 + finSwayNear * 0.15, 0.084],
-      [0.466, 0.148 + finSwayNear * 0.52, 0.158],
-      [0.562, 0.222 + finSwayNear * 0.88, 0.232]
+    const nearFinVein = map2D(w, [
+      [0.376, 0.074 + finSwayNear * 0.15],
+      [0.466, 0.148 + finSwayNear * 0.52],
+      [0.562, 0.222 + finSwayNear * 0.88]
     ]);
     traceSmooth(ctx, nearFinVein, false);
     glowStroke(ctx, glow, glow, fineW * 0.75, alpha * 0.34, 2.2);
 
-    // Emit gentle stardust particles from the sweeping fluke tips & flipper tip
-    if (!reducedMotion && alpha > 0.3) {
-      whale.trailAcc += 1;
-      if (whale.trailAcc >= 3) {
-        whale.trailAcc = 0;
+    // Subtle stardust trail behind tail flukes & wingtip
+    if (!reducedMotion && alpha > 0.25) {
+      w.trailAcc += 1;
+      if (w.trailAcc >= (trailRate || 3)) {
+        w.trailAcc = 0;
         const tipA = lowerFlukePts[3];
         const tipB = upperFlukePts[3];
         const tipFin = nearFinPts[10];
-        const backVx = -Math.cos(whale.heading) * 14;
-        const backVy = -Math.sin(whale.heading) * 14;
-        emitTrailParticle(tipA[0], tipA[1], backVx, backVy, 0.55, rand(0.8, 1.9));
+        const backVx = -Math.cos(w.heading) * 16;
+        const backVy = -Math.sin(w.heading) * 16;
+        emitTrailParticle(tipA[0], tipA[1], backVx, backVy, 0.58, rand(0.8, 1.9));
         if (Math.random() < 0.65) {
-          emitTrailParticle(tipB[0], tipB[1], backVx, backVy, 0.45, rand(0.7, 1.5));
+          emitTrailParticle(tipB[0], tipB[1], backVx, backVy, 0.48, rand(0.7, 1.5));
         }
         if (Math.random() < 0.45) {
           emitTrailParticle(tipFin[0], tipFin[1], backVx * 0.6, backVy * 0.6, 0.42, rand(0.7, 1.4));
@@ -966,10 +879,8 @@
     canvas.style.width = W + 'px';
     canvas.style.height = H + 'px';
     initCosmos();
-    whale.length = computeWhaleLength();
-    if (!whale.initialized) {
-      initWhale(false);
-    }
+    introWhale.length = computeIntroWhaleLength();
+    mainWhale.length = computeMainWhaleLength();
   }
 
   /* ---------- Intro Lifecycle ---------- */
@@ -982,11 +893,13 @@
     clearIntroTimers();
     state.phase = 'intro';
     state.introStart = performance.now();
-    state.cameraZoom = 1.11;
+    state.cameraZoom = 1.12;
     whaleTrails.length = 0;
 
-    // Start the single giant whale cleanly for the cinematic sweep
-    initWhale(true);
+    // Only the swift intro whale appears during intro; giant login whale waits until login!
+    mainWhale.active = false;
+    mainWhale.opacity = 0;
+    prepareIntroWhale();
 
     root.classList.remove('is-ready');
     root.classList.add('is-intro');
@@ -995,11 +908,11 @@
 
     introTimers.push(setTimeout(() => {
       if (state.phase === 'intro') introEl.classList.add('t-in');
-    }, 420));
+    }, 280));
 
     introTimers.push(setTimeout(() => {
       if (state.phase === 'intro') introEl.classList.add('t-out');
-    }, 3450));
+    }, 2650));
 
     introTimers.push(setTimeout(() => {
       finishIntro(false);
@@ -1017,23 +930,20 @@
     introEl.classList.add('t-out');
     introEl.setAttribute('aria-hidden', 'true');
 
-    // Seamlessly hand off the EXACT SAME giant whale into endless free-roaming!
-    if (wasIntro) {
-      pickNextWaypoint(true);
-    } else if (!whale.initialized) {
-      initWhale(false);
-    }
-
+    // Now launch the single monumental 3x giant whale for the login screen!
     if (instant) {
+      introWhale.active = false;
+      introWhale.opacity = 0;
+      prepareMainWhale(false);
       root.classList.remove('is-intro');
       root.classList.add('is-ready');
       state.cameraZoom = 1;
-      whale.opacity = 0.90;
     } else {
+      prepareMainWhale(wasIntro);
       root.classList.add('is-ready');
       introTimers.push(setTimeout(() => {
         root.classList.remove('is-intro');
-      }, 950));
+      }, 900));
     }
   }
 
@@ -1088,18 +998,16 @@
       spaceEl.style.setProperty('--py', (-pointer.y * 10).toFixed(2) + 'px');
     }
 
-    // Cinematic camera zoom during intro -> seamless settle
     if (state.phase === 'intro') {
       const p = clamp((now - state.introStart) / state.introDuration, 0, 1);
-      state.cameraZoom = lerp(1.11, 1.0, easeOutQuart(p));
+      state.cameraZoom = lerp(1.12, 1.0, easeOutQuart(p));
     } else {
       state.cameraZoom = lerp(state.cameraZoom, 1.0, 0.05);
     }
 
-    // Update continuous whale physics
-    stepWhalePhysics(dt, t, now);
+    stepIntroWhale(dt, now);
+    stepMainWhale(dt, t);
 
-    // Clear canvas
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.clearRect(0, 0, W, H);
 
@@ -1223,8 +1131,9 @@
       ctx.fill();
     }
 
-    // 5. The Single Monumental White Humpback Baleen Whale
-    drawRealisticWhale(ctx);
+    // 5. Render active whale (swift intro whale during intro, single giant 2D whale on login)
+    if (mainWhale.active) drawRealisticWhale(ctx, mainWhale, 3);
+    if (introWhale.active) drawRealisticWhale(ctx, introWhale, 2);
 
     if (applyZoom) {
       ctx.restore();
